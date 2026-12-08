@@ -37,6 +37,11 @@ export function createMatch() {
     kickoffTeam: 0,
     callout: '',
     calloutTtl: 0,
+    // What the human's next pass would reach and how far a held shot is charged: the renderer
+    // reads them, main.js keeps them, and the match itself never does.
+    passHint: null,
+    charge: 0,
+    lastGoal: null,
   };
   resetPositions(players, ball, 0);
   return world;
@@ -173,6 +178,7 @@ function afterGoal(world, team) {
   world.score[team] += 1;
   world.phase = 'goal';
   world.freeze = MATCH.goalFreeze;
+  world.lastGoal = team;
   world.events.push({ type: 'goal', team, minute: Math.floor(world.clockMin) });
   say(world, team === 0 ? 'GOL! Garuda Merah!' : 'GOL! Banteng Biru!', 200);
   world.kickoffTeam = 1 - team;

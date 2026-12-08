@@ -39,6 +39,7 @@ function roundRect(ctx, x, y, w, h, r) {
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   const crowd = makeCrowd();
+  const trail = [];
   let celeb = 0;
   let sawPhase = '';
 
@@ -209,6 +210,21 @@ export function createRenderer(canvas) {
 
   function drawBall(ball) {
     const lift = ball.z * 0.55;
+    const speed = Math.hypot(ball.vx, ball.vy);
+    const prev = trail[trail.length - 1];
+    if (prev && Math.hypot(ball.x - prev.x, ball.y - prev.y) > 40) trail.length = 0;
+    trail.push({ x: ball.x, y: ball.y - lift, speed });
+    if (trail.length > 18) trail.shift();
+    // A faint streak behind a fast ball, so it reads at speed.
+    for (let i = 0; i < trail.length; i++) {
+      const t = trail[i];
+      const age = (i + 1) / trail.length;
+      if (t.speed < 3) continue;
+      ctx.fillStyle = `rgba(251,251,244,${0.04 + 0.16 * age * Math.min(1, t.speed / 12)})`;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, 1.5 + 4.5 * age, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.beginPath();
     ctx.ellipse(ball.x + 2, ball.y + 3, 6.4 - lift * 0.05, 4.4 - lift * 0.04, 0, 0, Math.PI * 2);
@@ -261,6 +277,41 @@ export function createRenderer(canvas) {
     ctx.moveTo(input.mouse.x, input.mouse.y + 4);
     ctx.lineTo(input.mouse.x, input.mouse.y + 15);
     ctx.stroke();
+  }
+
+  /** The teammate the next pass would reach, ringed, with the lane from the ball. */
+  function drawPassHint(world) {
+    const hint = world.passHint;
+    if (!hint) return;
+    const q = world.players.find((p) => p.id === hint.id);
+    if (!q) return;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,224,102,0.9)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 7]);
+    ctx.beginPath();
+    ctx.moveTo(world.ball.x, world.ball.y);
+    ctx.lineTo(q.x, q.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(q.x, q.y, 18, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** How far a held shot is charged, as a ring around the shooter. */
+  function drawCharge(world) {
+    if (!world.charge) return;
+    const p = world.players.find((q) => q.id === world.controlledId);
+    if (!p) return;
+    ctx.save();
+    ctx.strokeStyle = '#ff9f43';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * world.charge);
+    ctx.stroke();
+    ctx.restore();
   }
 
   function drawHud(world) {
@@ -352,7 +403,10 @@ export function createRenderer(canvas) {
 
   function drawOverlays(world) {
     if (world.phase === 'kickoff') banner('KICK OFF', TEAMS[world.kickoffTeam].name + ' memulai');
-    else if (world.phase === 'goal') banner('GOAL!', `${TEAMS[world.score[0] > world.score[1] ? 0 : 1].name} · ${world.score[0]} : ${world.score[1]}`);
+    else if (world.phase === 'goal') {
+      const scorer = world.lastGoal ?? (world.score[0] > world.score[1] ? 0 : 1);
+      banner('GOAL!', `${TEAMS[scorer].name} · ${world.score[0]} : ${world.score[1]}`);
+    }
     else if (world.phase === 'halftime') banner('HALF TIME', `${world.score[0]} : ${world.score[1]}`);
     else if (world.phase === 'fulltime') {
       const result = world.winner === -1 ? 'SERI' : `${TEAMS[world.winner].name.toUpperCase()} MENANG`;
@@ -369,6 +423,8 @@ export function createRenderer(canvas) {
       for (const p of world.players) drawPlayer(p, world);
       drawBall(world.ball);
       drawAim(world, input);
+      drawPassHint(world);
+      drawCharge(world);
       drawHud(world);
       drawTicker(world);
       drawOverlays(world);

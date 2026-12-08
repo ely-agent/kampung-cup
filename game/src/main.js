@@ -70,9 +70,10 @@ function controlHuman() {
   if (input.pressed('switch')) switchPlayer();
   const owner = world.ball.owner;
   const owns = owner === p.id;
+  const mate = owns ? passTarget(p) : null;
+  world.passHint = mate ? { id: mate.id } : null;
   if (owns) {
     if (input.pressed('pass')) {
-      const mate = passTarget(p);
       if (mate) {
         kickTowards(world, p, mate.x + mate.vx * 4, mate.y + mate.vy * 4, 'pass', 0.9);
         sfx.pass();
@@ -90,6 +91,7 @@ function controlHuman() {
   } else {
     charge = 0;
   }
+  world.charge = charge;
   wasDown = input.mouse.down;
 }
 
@@ -150,13 +152,31 @@ const autoControl = setInterval(() => {
 }, 200);
 window.addEventListener('beforeunload', () => clearInterval(autoControl));
 
-// A small handle for tests and for poking at the match from the console.
+// A small handle for tests, the console and the screenshots: step the match, then draw one
+// frame and hand it back as a PNG data URL, so a chosen moment is captured exactly.
 window.__kampung = {
   world,
   step,
   setControlled: (id) => (world.controlledId = id),
+  reset: () => restartMatch(world),
   sim: (steps) => {
     for (let i = 0; i < steps; i++) step();
+  },
+  snap: (steps = 0, mx, my) => {
+    if (mx !== undefined) {
+      input.mouse.x = mx;
+      input.mouse.y = my;
+    }
+    for (let i = 0; i < steps; i++) step();
+    const owner = world.players.find((p) => p.id === world.ball.owner && p.team === 0);
+    world.passHint = null;
+    if (owner) {
+      world.controlledId = owner.id;
+      const mate = passTarget(owner);
+      world.passHint = mate ? { id: mate.id } : null;
+    }
+    render.draw(world, input, performance.now());
+    return canvas.toDataURL('image/png');
   },
 };
 
